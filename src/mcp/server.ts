@@ -2,6 +2,7 @@ import express from 'express';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp';
 import { SSEServerTransport } from '@modelcontextprotocol/sdk/server/sse';
 import { z } from 'zod';
+import { LOOPBACK, localOnly } from '../local-only';
 import { CodeGraph, GraphNode } from '../types/graph';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -266,12 +267,8 @@ function buildMcpServer(graph: CodeGraph): McpServer {
 
 export async function startMcpServer(graph: CodeGraph, port: number): Promise<void> {
   const app = express();
+  app.use(localOnly);
   app.use(express.json());
-  app.use((_req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Headers', 'Origin, Content-Type, Accept');
-    next();
-  });
 
   const transports: Record<string, { transport: SSEServerTransport; server: McpServer }> = {};
 
@@ -287,7 +284,7 @@ export async function startMcpServer(graph: CodeGraph, port: number): Promise<vo
     const sessionId = req.query.sessionId as string;
     const session = transports[sessionId];
     if (!session) { res.status(404).json({ error: 'Session not found' }); return; }
-    await session.transport.handlePostMessage(req, res);
+    await session.transport.handlePostMessage(req, res, req.body);
   });
 
   // Graph JSON for web UI
@@ -303,7 +300,7 @@ export async function startMcpServer(graph: CodeGraph, port: number): Promise<vo
   });
 
   await new Promise<void>((resolve) => {
-    app.listen(port, () => {
+    app.listen(port, LOOPBACK, () => {
       console.log(`  MCP SSE   → http://localhost:${port}/sse`);
       console.log(`  Graph API → http://localhost:${port}/api/graph`);
       resolve();
