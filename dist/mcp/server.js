@@ -8,6 +8,7 @@ const express_1 = __importDefault(require("express"));
 const mcp_1 = require("@modelcontextprotocol/sdk/server/mcp");
 const sse_1 = require("@modelcontextprotocol/sdk/server/sse");
 const zod_1 = require("zod");
+const local_only_1 = require("../local-only");
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function nodeLabel(n) {
     return `[${n.type}] ${n.name}  (${n.filePath}:${n.startLine})`;
@@ -241,12 +242,8 @@ function buildMcpServer(graph) {
 // ── Express App ───────────────────────────────────────────────────────────────
 async function startMcpServer(graph, port) {
     const app = (0, express_1.default)();
+    app.use(local_only_1.localOnly);
     app.use(express_1.default.json());
-    app.use((_req, res, next) => {
-        res.header('Access-Control-Allow-Origin', '*');
-        res.header('Access-Control-Allow-Headers', 'Origin, Content-Type, Accept');
-        next();
-    });
     const transports = {};
     app.get('/sse', async (req, res) => {
         const transport = new sse_1.SSEServerTransport('/messages', res);
@@ -262,7 +259,7 @@ async function startMcpServer(graph, port) {
             res.status(404).json({ error: 'Session not found' });
             return;
         }
-        await session.transport.handlePostMessage(req, res);
+        await session.transport.handlePostMessage(req, res, req.body);
     });
     // Graph JSON for web UI
     app.get('/api/graph', (_req, res) => res.json(graph));
@@ -278,7 +275,7 @@ async function startMcpServer(graph, port) {
         res.type('text').send(formatFileContext(graph, fileNode.id));
     });
     await new Promise((resolve) => {
-        app.listen(port, () => {
+        app.listen(port, local_only_1.LOOPBACK, () => {
             console.log(`  MCP SSE   → http://localhost:${port}/sse`);
             console.log(`  Graph API → http://localhost:${port}/api/graph`);
             resolve();
